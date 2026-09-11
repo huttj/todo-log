@@ -6,6 +6,16 @@ import type { Env, UserRow, ScheduleRow } from "./types";
 import { emptyUsage, addUsage, recordUsage, computeCost } from "./usage";
 import { modelParams } from "./config";
 import { llmFor } from "./llm";
+import { motiveTag, parseMotives, scoreOf } from "../shared/motives";
+
+/** "[score 7: consequence3 joy1 u2] — why: "…"" for the generator's input;
+ * empty when nothing is recorded. */
+function motiveNote(r: { motives_json: string | null; urgency: number | null; why: string | null }): string {
+  const tag = motiveTag(r.motives_json, r.urgency);
+  const score = tag ? ` [score ${scoreOf(parseMotives(r.motives_json), r.urgency)}: ${tag}]` : "";
+  const why = r.why ? ` — why: "${r.why.length > 100 ? `${r.why.slice(0, 100)}…` : r.why}"` : "";
+  return `${score}${why}`;
+}
 import {
   now,
   listProjects,
@@ -62,7 +72,7 @@ export const BRIEFING_STYLE = `STYLE RULES (follow exactly):
 - A TRACKED TODO IS NEVER A LOOSE THREAD. Oneoffs hold only commitments that live in logs with no todo — if you can link todo:N in the line, the item is tracked and belongs in today/coming/its project line instead.
 - Only actionable items go in plans; pure status or timing information belongs in coming.
 - PAUSED projects are on hold — the user set that status deliberately. Their todos get NO lines in today/oneoffs/coming (main or _more), and the project gets no main-list line. At most one quiet line in projects_more — "[Name](project:N) — paused." — with no suggested next step. Resurface paused work ONLY when a slot for it is actually scheduled or the user explicitly says they're picking it back up. Completed/abandoned projects are omitted entirely.
-- Order project lines by the user's stated priorities (shown per project when set) — high-priority or urgent-vibe projects go in the main list, back-burner ones in projects_more. Mirror the priority's wording when it shapes the next step.
+- ORDERING BY MOTIVE: a project or todo line may carry "[score N: kind+weight… uN]" (why it's on the list — obligation/consequence/goal/joy/upkeep/should weighted 1-3, uN = urgency 0-3) and a "why:" in the user's own words. Order project lines and today's picks by score, higher first (ties keep the given order); items with no score go by whatever else the data says. Mirror the why's wording when it shapes the next step — never restate it as a judgment about the user. An item whose ONLY motive is "should" may get, at most once per overview and only in a _more list or its project line, a gentle "is this still yours?" question — phrased as a question, never a nudge, and subject to every tone rule above.
 - Project lines START with the linked project name — "[Deck Repair](project:3) — moving. Next: ..." — and never repeat the name afterward. The words inside that first link are the project's NAME, nothing else.
   BAD: "[Moving](project:3). Next: ..." (momentum word linked instead of the name — the reader can't tell which project this is)
   GOOD: "[Deck Repair](project:3) — moving. Next: [sand the railing](todo:22)." Momentum words stay neutral and factual (moving / quiet / waiting / new), and they must respect elapsed time: a project created in the last few days is "new" or "just started", NEVER "dormant" or "quiet" — those imply meaningful time has passed (use them only after a week or more without movement). A next step is a plain suggestion, never a command.
@@ -204,7 +214,7 @@ export async function generateBriefing(
       .map((p) => {
         const days = Math.floor((t - p.created_at) / DAY);
         const age = days === 0 ? "created today" : days === 1 ? "created yesterday" : `${days} days old`;
-        return `#${p.id} ${p.name} (${age})${p.priority ? ` [priority: ${p.priority}]` : ""}${p.description ? ` — ${p.description}` : ""}`;
+        return `#${p.id} ${p.name} (${age})${motiveNote(p)}${p.description ? ` — ${p.description}` : ""}`;
       })
       .join("\n") || "(none)"}`,
     projects.some((p) => p.status === "paused")
@@ -221,7 +231,7 @@ export async function generateBriefing(
         const slot = td.next_planned && td.next_planned > t
           ? ` [planned: ${new Date(td.next_planned * 1000).toLocaleDateString("en-US", { timeZone: tz, weekday: "short", month: "short", day: "numeric" })}]`
           : "";
-        return `#${td.id} ${td.title} [${td.status}]${slot}${td.project_id ? ` (project #${td.project_id})` : ""}${projFlag(td.project_id)}${td.details ? ` — ${td.details.slice(0, 120)}` : ""}`;
+        return `#${td.id} ${td.title} [${td.status}]${slot}${td.project_id ? ` (project #${td.project_id})` : ""}${projFlag(td.project_id)}${motiveNote(td)}${td.details ? ` — ${td.details.slice(0, 120)}` : ""}`;
       })
       .join("\n") || "(none)"}`,
     `Schedule (last 2 days → next 7; a todo can have several slots):\n${scheduled.map((s) => `todo #${s.id} ${s.title} [slot: ${s.slot_status}]${projFlag(s.project_id)} ${when(s)}`).join("\n") || "(none)"}`,

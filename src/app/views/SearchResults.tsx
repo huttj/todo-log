@@ -6,6 +6,8 @@ import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faXmark } from "@fortawesome/free-solid-svg-icons";
 import { api, type Project, type Todo, type Log } from "../api";
 import LogCard, { logAttachments } from "../components/LogCard";
+import MotiveChips from "../components/MotiveChips";
+import MotiveFilter, { useMotiveFilter } from "../components/MotiveFilter";
 import { highlight } from "../highlight";
 import type { CaptureContext } from "../Capture";
 
@@ -22,8 +24,14 @@ export default function SearchResults(props: {
   const [params, setParams] = useSearchParams();
   const q = (params.get("q") ?? "").trim();
   const sort = params.get("sort") ?? "blend";
-  const setSort = (s: string) =>
-    setParams(s === "blend" ? { q } : { q, sort: s });
+  // Copy the params so an active motive filter (?m, ?u) survives a sort change.
+  const setSort = (s: string) => {
+    const next = new URLSearchParams(params);
+    if (s === "blend") next.delete("sort");
+    else next.set("sort", s);
+    setParams(next);
+  };
+  const filter = useMotiveFilter();
   const [query, setQuery] = useState(q);
   const [results, setResults] = useState<Results | null>(null);
   const [allTodos, setAllTodos] = useState<Todo[]>([]);
@@ -49,6 +57,8 @@ export default function SearchResults(props: {
   const total = results
     ? results.projects.length + results.todos.length + results.logs.length
     : 0;
+  const shownProjects = results ? results.projects.filter(filter.matches) : [];
+  const shownTodos = results ? results.todos.filter(filter.matches) : [];
 
   const todoTitle = new Map(allTodos.map((t) => [t.id, t.title]));
   const projectName = new Map(allProjects.map((p) => [p.id, p.name]));
@@ -102,12 +112,13 @@ export default function SearchResults(props: {
       )}
       {q.length < 2 && <p className="empty">Type at least two characters and press Enter.</p>}
       {results && total === 0 && <p className="empty">Nothing found for “{q}”.</p>}
+      {results && total > 0 && <MotiveFilter items={[...results.projects, ...results.todos]} />}
 
-      {results && results.projects.length > 0 && (
+      {results && shownProjects.length > 0 && (
         <section>
           <h2>Projects</h2>
           <div className="project-cards">
-            {results.projects.map((p) => (
+            {shownProjects.map((p) => (
               <button
                 key={p.id}
                 className={`project-card status-${p.status}`}
@@ -118,23 +129,25 @@ export default function SearchResults(props: {
                   <span className="kind">{p.kind}</span>
                   {p.status !== "active" && <span className="kind">{p.status}</span>}
                 </span>
+                <MotiveChips motives_json={p.motives_json} urgency={p.urgency} />
                 {p.description && <span className="desc">{highlight(p.description, q)}</span>}
-                {p.priority && (
-                  <span className="desc">priority — {highlight(p.priority, q)}</span>
-                )}
+                {p.why && <span className="desc why-line">{highlight(p.why, q)}</span>}
               </button>
             ))}
           </div>
         </section>
       )}
 
-      {results && results.todos.length > 0 && (
+      {results && shownTodos.length > 0 && (
         <section>
           <h2>Todos</h2>
-          {results.todos.map((t) => (
+          {shownTodos.map((t) => (
             <div key={t.id} className="todo-row search-todo" onClick={() => navigate(`/todos/${t.id}`)}>
               <div className="todo-main">
-                <span className="title">{highlight(t.title, q)}</span>
+                <span className="title-wrap">
+                  <span className="title">{highlight(t.title, q)}</span>
+                  <MotiveChips motives_json={t.motives_json} urgency={t.urgency} />
+                </span>
                 {t.next_planned != null && (
                   <span className="sched-chip">
                     {new Date(t.next_planned * 1000).toLocaleDateString(undefined, {
@@ -147,6 +160,7 @@ export default function SearchResults(props: {
                 <span className="kind">{t.status.replace("_", " ")}</span>
               </div>
               {t.details && <p className="search-detail">{highlight(t.details, q)}</p>}
+              {t.why && <p className="search-detail why-line">{highlight(t.why, q)}</p>}
             </div>
           ))}
         </section>

@@ -383,16 +383,16 @@ export async function searchAll(
   const [projects, todos, logs] = await Promise.all([
     want("project") && opts.projectId == null
       ? env.DB.prepare(
-          `SELECT * FROM projects WHERE user_id = ? AND ${clause(["name", "description"])} ORDER BY updated_at DESC LIMIT 10`,
+          `SELECT * FROM projects WHERE user_id = ? AND ${clause(["name", "description", "why", "motives_json"])} ORDER BY updated_at DESC LIMIT 10`,
         )
-          .bind(userId, ...binds(2))
+          .bind(userId, ...binds(4))
           .all<ProjectRow>()
       : Promise.resolve(none),
     want("todo")
       ? env.DB.prepare(
-          `SELECT * FROM todos WHERE user_id = ? AND ${clause(["title", "outcome", "details"])}${projScope} ORDER BY updated_at DESC LIMIT 15`,
+          `SELECT * FROM todos WHERE user_id = ? AND ${clause(["title", "outcome", "details", "why", "motives_json"])}${projScope} ORDER BY updated_at DESC LIMIT 15`,
         )
-          .bind(userId, ...binds(3))
+          .bind(userId, ...binds(5))
           .all<TodoRow>()
       : Promise.resolve(none),
     want("log")

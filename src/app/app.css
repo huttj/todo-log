@@ -571,8 +571,15 @@ select {
   cursor: pointer;
 }
 
-.todo-main .title {
+/* Title + motive chips share one wrapping cell; min-width: 0 keeps the flex
+   row from squeezing the sched chip and the status select at 390px. */
+.todo-main .title-wrap {
   flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.15rem 0.4rem;
 }
 
 .todo-main:hover .title {
@@ -2843,38 +2850,6 @@ header {
   color: var(--chip-ink);
 }
 
-/* -- project priority -- */
-.priority-row {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  margin: 0.2rem 0 0.6rem;
-}
-
-.pri-label {
-  font-size: 0.72rem;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--muted);
-  flex-shrink: 0;
-}
-
-.priority-row input {
-  flex: 1;
-  font: inherit;
-  font-size: 0.85rem;
-  border: none;
-  border-bottom: 1px dashed var(--border-2);
-  background: none;
-  padding: 0.15rem 0;
-  color: var(--ink-3);
-}
-
-.priority-row input:focus {
-  outline: none;
-  border-bottom-color: var(--accent);
-}
-
 button.back-btn {
   border: none;
   background: none;
@@ -2945,12 +2920,6 @@ button.back {
   border: none;
   cursor: pointer;
   font-family: inherit;
-}
-
-.priority-line {
-  font-size: 0.85rem;
-  color: var(--ink-4);
-  margin: 0.2rem 0 0.6rem;
 }
 
 /* -- chat turn limit notice -- */
@@ -3042,6 +3011,107 @@ button.back {
   padding: 0.08rem 0.45rem;
   white-space: nowrap;
   flex-shrink: 0;
+}
+
+/* -- motives: chips, filter bar, why block -- */
+.motive-chips {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.motive-chip {
+  font-size: 0.68rem;
+  line-height: 1.4;
+  border-radius: 0.5rem;
+  padding: 0.08rem 0.45rem;
+  white-space: nowrap;
+  border: 1px solid transparent;
+  color: var(--chip-ink);
+  background: var(--chip-bg);
+}
+
+/* Weight = how much of the reason this is: outlined → filled → bold. */
+.motive-chip.w1 {
+  background: transparent;
+  border-color: var(--chip-ink);
+  opacity: 0.85;
+}
+
+.motive-chip.w3 {
+  font-weight: 700;
+}
+
+.motive-chip.urgent {
+  color: var(--warn-ink);
+  background: var(--warn-bg);
+  border-color: var(--warn-border);
+}
+
+.motive-chip.urgent.u3 {
+  font-weight: 700;
+}
+
+.motive-filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin: 0.2rem 0 0.8rem;
+}
+
+.motive-filter button.motive-chip {
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 0.72rem;
+  padding: 0.2rem 0.6rem;
+  color: var(--ink-3);
+  background: var(--surface);
+  border-color: var(--border-3);
+}
+
+.motive-filter button.motive-chip.on {
+  color: var(--chip-ink);
+  background: var(--chip-bg);
+  border-color: var(--chip-ink);
+}
+
+.motive-filter button.motive-chip.urgent.on {
+  color: var(--warn-ink);
+  background: var(--warn-bg);
+  border-color: var(--warn-ink);
+}
+
+.motive-filter button.motive-chip.clear {
+  color: var(--muted);
+  border-style: dashed;
+}
+
+.why-block {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin: 0.2rem 0 0.7rem;
+}
+
+.why-text {
+  font-size: 0.85rem;
+  color: var(--ink-4);
+  margin: 0;
+}
+
+.why-empty {
+  font-size: 0.8rem;
+  color: var(--faint);
+  margin: 0.2rem 0 0.7rem;
+}
+
+.project-card .motive-chips {
+  margin-top: 0.05rem;
+}
+
+.why-line {
+  font-style: italic;
 }
 
 /* -- search results page + overlay hint -- */

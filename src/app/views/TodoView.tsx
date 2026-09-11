@@ -5,6 +5,7 @@ import { faChevronLeft } from "@fortawesome/free-solid-svg-icons";
 import { api, patch, type Project, type Todo, type Log } from "../api";
 import { fmtCost } from "../fmt";
 import LogCard, { logAttachments } from "../components/LogCard";
+import WhyBlock from "../components/WhyBlock";
 import { linkifyUrls } from "../refs";
 import type { CaptureContext } from "../Capture";
 import { navHistory } from "../nav";
@@ -95,6 +96,7 @@ export default function TodoView(props: {
           agent spend {fmtCost(spend)}
         </p>
       )}
+      <WhyBlock motives_json={todo.motives_json} urgency={todo.urgency} why={todo.why} />
 
       {todo.outcome && (
         <p className="description">

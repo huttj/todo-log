@@ -5,6 +5,8 @@ import { faEye, faEyeSlash } from "@fortawesome/free-solid-svg-icons";
 import { api, type Project, type Todo } from "../api";
 import { fmtCost } from "../fmt";
 import TodoRow from "../components/TodoRow";
+import MotiveChips from "../components/MotiveChips";
+import MotiveFilter, { byScore, useMotiveFilter } from "../components/MotiveFilter";
 import type { CaptureContext } from "../Capture";
 
 const isClosed = (t: Todo) => t.status === "done" || t.status === "abandoned";
@@ -32,6 +34,7 @@ export default function ProjectsHome(props: {
   const [showInactive, setShowInactive] = useState(false);
   const [showClosed, setShowClosed] = useState(false);
   const navigate = useNavigate();
+  const filter = useMotiveFilter();
 
   const load = () => {
     api<Project[]>("/projects").then(setProjects).catch(() => {});
@@ -47,14 +50,20 @@ export default function ProjectsHome(props: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const inbox = todos.filter((t) => !t.project_id).filter((t) => showClosed || !isClosed(t));
+  const inbox = byScore(
+    todos
+      .filter((t) => !t.project_id)
+      .filter((t) => showClosed || !isClosed(t))
+      .filter(filter.matches),
+  );
   const closedInboxCount = todos.filter((t) => !t.project_id && isClosed(t)).length;
   const openCount = (p: Project) => todos.filter((t) => t.project_id === p.id && !isClosed(t)).length;
-  const visibleProjects = projects.filter((p) => showInactive || p.status === "active");
+  const visibleProjects = projects.filter((p) => showInactive || p.status === "active").filter(filter.matches);
   const inactiveCount = projects.filter((p) => p.status !== "active").length;
 
   return (
     <div className="tasks">
+      <MotiveFilter items={[...projects, ...todos.filter((t) => !t.project_id)]} />
       <section>
         <h2>
           Projects
@@ -84,10 +93,13 @@ export default function ProjectsHome(props: {
                 {p.status !== "active" && <span className="kind">{p.status}</span>}
                 <span className="count">{openCount(p)} open</span>
               </span>
+              <MotiveChips motives_json={p.motives_json} urgency={p.urgency} />
               {p.description && <span className="desc">{p.description}</span>}
             </button>
           ))}
-          {visibleProjects.length === 0 && <p className="empty">No active projects — talk to create one.</p>}
+          {visibleProjects.length === 0 && (
+            <p className="empty">{filter.active ? "No projects match this filter." : "No active projects — talk to create one."}</p>
+          )}
         </div>
       </section>
 
@@ -102,7 +114,9 @@ export default function ProjectsHome(props: {
             />
           )}
         </h2>
-        {inbox.length === 0 && <p className="empty">Nothing here — unfiled todos land in the inbox.</p>}
+        {inbox.length === 0 && (
+          <p className="empty">{filter.active ? "Nothing in the inbox matches this filter." : "Nothing here — unfiled todos land in the inbox."}</p>
+        )}
         {inbox.map((t) => (
           <TodoRow key={t.id} todo={t} onChanged={load} />
         ))}

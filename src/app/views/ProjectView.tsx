@@ -5,6 +5,8 @@ import { faChevronLeft } from "@fortawesome/free-solid-svg-icons";
 import { api, patch, type Project, type Todo, type Log } from "../api";
 import { fmtCost } from "../fmt";
 import TodoRow from "../components/TodoRow";
+import WhyBlock from "../components/WhyBlock";
+import MotiveFilter, { byScore, useMotiveFilter } from "../components/MotiveFilter";
 import LogCard, { logAttachments } from "../components/LogCard";
 import { linkifyUrls } from "../refs";
 import type { CaptureContext } from "../Capture";
@@ -21,6 +23,7 @@ export default function ProjectView(props: {
   const [logs, setLogs] = useState<Log[] | null>(null);
   const [showClosed, setShowClosed] = useState(false);
   const [spend, setSpend] = useState(0);
+  const filter = useMotiveFilter();
 
   const load = () => {
     api<Project[]>("/projects").then(setProjects).catch(() => {});
@@ -43,7 +46,7 @@ export default function ProjectView(props: {
   if (!project) return <p className="empty">{projects.length ? "Project not found." : "Loading…"}</p>;
 
   const own = todos.filter((t) => t.project_id === projectId);
-  const visible = own.filter((t) => showClosed || !isClosed(t));
+  const visible = byScore(own.filter((t) => showClosed || !isClosed(t)).filter(filter.matches));
   const todoTitle = new Map(todos.map((t) => [t.id, t.title]));
   const projectName = new Map(projects.map((p) => [p.id, p.name]));
 
@@ -73,11 +76,7 @@ export default function ProjectView(props: {
         <h2 className="page-title">{project.name}</h2>
       </div>
       {project.description && <p className="description">{linkifyUrls(project.description)}</p>}
-      {project.priority && (
-        <p className="priority-line">
-          <span className="pri-label">priority</span> {project.priority}
-        </p>
-      )}
+      <WhyBlock motives_json={project.motives_json} urgency={project.urgency} why={project.why} />
       {spend > 0 && (
         <p className="entity-cost" title="Agent spend on turns that touched this project">
           agent spend {fmtCost(spend)}
@@ -86,7 +85,10 @@ export default function ProjectView(props: {
 
       <section>
         <h2>Todos</h2>
-        {visible.length === 0 && <p className="empty">No todos yet — tap Talk to add some.</p>}
+        <MotiveFilter items={own} />
+        {visible.length === 0 && (
+          <p className="empty">{filter.active ? "Nothing matches this filter." : "No todos yet — tap Talk to add some."}</p>
+        )}
         {visible.map((t) => (
           <TodoRow key={t.id} todo={t} onChanged={load} />
         ))}

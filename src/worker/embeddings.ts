@@ -5,6 +5,7 @@
 // user_id, so stale or foreign vectors can never leak content.
 import type { Env, ProjectRow, TodoRow, LogRow } from "./types";
 import { now, searchAll, attachLogLinks } from "./db";
+import { motiveWords } from "../shared/motives";
 
 const MODEL = "@cf/baai/bge-base-en-v1.5";
 const SYNC_KEY = "embed_sync_at";
@@ -22,8 +23,9 @@ async function embed(env: Env, texts: string[]): Promise<number[][]> {
 }
 
 const projectText = (p: ProjectRow) =>
-  [p.name, p.description ?? "", p.priority ?? ""].join("\n").trim();
-const todoText = (t: TodoRow) => [t.title, t.outcome ?? "", t.details ?? ""].join("\n").trim();
+  [p.name, p.description ?? "", p.why ?? "", motiveWords(p.motives_json)].join("\n").trim();
+const todoText = (t: TodoRow) =>
+  [t.title, t.outcome ?? "", t.details ?? "", t.why ?? "", motiveWords(t.motives_json)].join("\n").trim();
 const logText = (l: LogRow) => [l.title ?? "", l.summary].join("\n").trim();
 
 /** Incremental sync: everything created/updated since the watermark. First

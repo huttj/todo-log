@@ -10,7 +10,9 @@ export interface Project {
   id: number;
   name: string;
   description: string | null;
-  priority?: string | null;
+  motives_json?: string | null;
+  urgency?: number | null;
+  why?: string | null;
   kind: "bounded" | "ongoing";
   status: "active" | "paused" | "completed" | "abandoned";
 }
@@ -22,6 +24,9 @@ export interface Todo {
   outcome: string | null;
   details: string | null;
   status: "idea" | "in_progress" | "done" | "abandoned";
+  motives_json?: string | null;
+  urgency?: number | null;
+  why?: string | null;
   scheduled_start: number | null;
   all_day: number;
   /** Earliest planned slot (epoch), when the todo is scheduled. Derived. */

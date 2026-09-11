@@ -1,5 +1,6 @@
 import { useNavigate } from "react-router-dom";
 import { patch, type Todo } from "../api";
+import MotiveChips from "./MotiveChips";
 
 const TODO_STATUSES = ["idea", "in_progress", "done", "abandoned"] as const;
 
@@ -15,7 +16,10 @@ export default function TodoRow(props: { todo: Todo; onChanged: () => void }) {
   return (
     <div className={`todo-row status-${todo.status}`}>
       <div className="todo-main" onClick={() => navigate(`/todos/${todo.id}`)}>
-        <span className="title">{todo.title}</span>
+        <span className="title-wrap">
+          <span className="title">{todo.title}</span>
+          <MotiveChips motives_json={todo.motives_json} urgency={todo.urgency} />
+        </span>
         {todo.next_planned != null && (
           <span className="sched-chip" title="Has a planned slot">
             {new Date(todo.next_planned * 1000).toLocaleDateString(undefined, {

@@ -20,6 +20,7 @@ import { BRIEFING_STYLE, rehiddenEntries, stripInvalidRefs, type Briefing } from
 import { hybridSearch } from "./embeddings";
 import { modelParams, parseConfig } from "./config";
 import { llmFor, NoAiError, type LlmSelection } from "./llm";
+import { MOTIVE_KINDS, parseMotives, canonicalMotives, clampUrgency, motiveTag } from "../shared/motives";
 import {
   now,
   insertRow,
@@ -166,6 +167,36 @@ export function dayStartInZone(tz: string, date: string): number | null {
 
 const WHEN = { type: ["string", "null"], description: "ISO 8601 with timezone offset" };
 const ID = { type: ["integer", "null"] };
+// Motives (why it's on the list) — shared by the project and todo tools.
+const MOTIVES = {
+  type: ["array", "null"],
+  items: {
+    type: "object",
+    properties: {
+      kind: { type: "string", enum: MOTIVE_KINDS.map((k) => k.kind) },
+      weight: {
+        type: "integer",
+        minimum: 1,
+        maximum: 3,
+        description: "How much of the reason this is: 1 slight pull, 2 real, 3 strong.",
+      },
+    },
+    required: ["kind", "weight"],
+  },
+  description:
+    "Why this is on the list — obligation (someone else is counting on me) | consequence (it'll cost or hurt if I don't) | goal (moves a goal I chose) | joy (I want to) | upkeep (keeps life running) | should (I feel I ought to, no clear reason). Several can apply, each weighted. Set on creation whenever the user's words make the reason clear; null or [] clears.",
+};
+const URGENCY = {
+  type: ["integer", "null"],
+  minimum: 0,
+  maximum: 3,
+  description: "Timing pressure for the whole item: 0 whenever, 1 soon-ish, 2 this week, 3 now/overdue. null clears.",
+};
+const WHY = {
+  type: ["string", "null"],
+  description:
+    "The reasoning in the user's near-verbatim words ('mostly dreading the late fee, a bit of wanting the van sorted'). Never invented. null clears.",
+};
 
 const TOOLS: Anthropic.Tool[] = [
   {
@@ -175,10 +206,9 @@ const TOOLS: Anthropic.Tool[] = [
     input_schema: {
       type: "object",
       properties: {
-        priority: {
-          type: ["string", "null"],
-          description: "Where this sits for the user, their own words ('urgent but I hate it', 'matters, but later this year'). Set when they say it.",
-        },
+        motives: MOTIVES,
+        urgency: URGENCY,
+        why: WHY,
         name: { type: "string" },
         description: { type: ["string", "null"] },
         kind: { type: "string", enum: ["bounded", "ongoing"] },
@@ -192,7 +222,9 @@ const TOOLS: Anthropic.Tool[] = [
     input_schema: {
       type: "object",
       properties: {
-        priority: { type: ["string", "null"] },
+        motives: MOTIVES,
+        urgency: URGENCY,
+        why: WHY,
         project_id: { type: "integer" },
         name: { type: ["string", "null"] },
         description: { type: ["string", "null"] },
@@ -219,6 +251,9 @@ const TOOLS: Anthropic.Tool[] = [
           type: ["string", "null"],
           enum: ["idea", "in_progress", "done", "abandoned", null],
         },
+        motives: MOTIVES,
+        urgency: URGENCY,
+        why: WHY,
       },
       required: ["title"],
     },
@@ -226,7 +261,7 @@ const TOOLS: Anthropic.Tool[] = [
   {
     name: "update_todo",
     description:
-      "Update a todo. Only include fields that change. Pass project_id: null to DETACH the todo from its project (likewise null clears outcome/details). Status transitions should reflect reality (user started → in_progress, finished → done). For scheduling use schedule_todo / update_schedule.",
+      "Update a todo. Only include fields that change. Pass project_id: null to DETACH the todo from its project (likewise null clears outcome/details/motives/urgency/why). Status transitions should reflect reality (user started → in_progress, finished → done). For scheduling use schedule_todo / update_schedule.",
     input_schema: {
       type: "object",
       properties: {
@@ -239,6 +274,9 @@ const TOOLS: Anthropic.Tool[] = [
           type: ["string", "null"],
           enum: ["idea", "in_progress", "done", "abandoned", null],
         },
+        motives: MOTIVES,
+        urgency: URGENCY,
+        why: WHY,
       },
       required: ["todo_id"],
     },
@@ -378,7 +416,7 @@ const TOOLS: Anthropic.Tool[] = [
   {
     name: "fetch_entities",
     description:
-      "Bulk-fetch full records for several entities in one call (descriptions, priorities, details). logs_per_entity additionally includes each project/todo's last N logs, deduped across the batch. THE cheap way to check linkage candidates or gather context for a few items at once.",
+      "Bulk-fetch full records for several entities in one call (descriptions, motives/why, details). logs_per_entity additionally includes each project/todo's last N logs, deduped across the batch. THE cheap way to check linkage candidates or gather context for a few items at once.",
     input_schema: {
       type: "object",
       properties: {
@@ -576,6 +614,34 @@ function num(v: unknown): number | null {
   return typeof v === "number" ? v : null;
 }
 
+/** Motive columns shared by the project and todo update tools. motives_json is
+ * canonicalized (sorted, deduped) so re-sending the same set compares equal to
+ * the stored string and produces no spurious "updated" event. An empty array
+ * canonicalizes to null, i.e. clears. */
+const MOTIVE_FIELDS = [
+  { name: "motives_json", from: "motives", nullable: true, parse: (v: unknown) => canonicalMotives(parseMotives(v as unknown[])) },
+  { name: "urgency", nullable: true, parse: clampUrgency },
+  { name: "why", nullable: true, parse: (v: unknown) => str(v) },
+];
+/** Stored rows are canonical after 0030, but hand-edited or legacy JSON would
+ * otherwise cause a no-op update to look like a change. */
+function withCanonicalMotives<T extends { motives_json: string | null }>(row: T): T {
+  return { ...row, motives_json: canonicalMotives(parseMotives(row.motives_json)) };
+}
+/** Feed labels list changed columns; the tool-facing name reads better. */
+function changedFields(after: Record<string, unknown>): string {
+  return Object.keys(after)
+    .map((k) => (k === "motives_json" ? "motives" : k))
+    .join(", ");
+}
+/** motives_json is a JSON string inside a JSON row — hand the model a parsed
+ * array instead, so it doesn't echo the escaped string back as `motives`. */
+function presentRow(row: Record<string, unknown>): Record<string, unknown> {
+  if (!("motives_json" in row)) return row;
+  const { motives_json, ...rest } = row;
+  return { ...rest, motives: parseMotives(motives_json as string | null) };
+}
+
 async function feedEvent(
   s: TurnState,
   entityType: EntityType,
@@ -608,14 +674,17 @@ async function feedEvent(
 function collectUpdates(
   input: Record<string, unknown>,
   current: Record<string, unknown>,
-  fields: { name: string; parse?: (v: unknown) => unknown; nullable?: boolean }[],
+  // `name` is always the COLUMN (undo writes `before` straight back as columns);
+  // `from` is the tool-input key when it differs (motives → motives_json).
+  fields: { name: string; from?: string; parse?: (v: unknown) => unknown; nullable?: boolean }[],
 ): { cols: Record<string, unknown>; before: Record<string, unknown>; after: Record<string, unknown> } {
   const cols: Record<string, unknown> = {};
   const before: Record<string, unknown> = {};
   const after: Record<string, unknown> = {};
   for (const f of fields) {
-    if (!(f.name in input)) continue;
-    const raw = input[f.name];
+    const key = f.from ?? f.name;
+    if (!(key in input)) continue;
+    const raw = input[key];
     if (raw == null && (!f.nullable || current[f.name] == null)) continue;
     const value = raw == null ? null : f.parse ? f.parse(raw) : raw;
     if (value === current[f.name]) continue;
@@ -658,7 +727,9 @@ async function executeTool(s: TurnState, name: string, rawInput: unknown): Promi
   switch (name) {
     case "create_project": {
       const row = await insertRow<ProjectRow>(s.env, "projects", {
-        priority: str(input.priority),
+        motives_json: canonicalMotives(parseMotives(input.motives as unknown[])),
+        urgency: clampUrgency(input.urgency),
+        why: str(input.why),
         user_id: s.user.id,
         name: str(input.name) ?? "Untitled project",
         description: str(input.description),
@@ -674,12 +745,12 @@ async function executeTool(s: TurnState, name: string, rawInput: unknown): Promi
       const id = num(input.project_id);
       const current = id && (await getEntity<ProjectRow>(s.env, "project", s.user.id, id));
       if (!current) return "error: project not found";
-      const { cols, before, after } = collectUpdates(input, current as never, [
+      const { cols, before, after } = collectUpdates(input, withCanonicalMotives(current) as never, [
         { name: "name" },
         { name: "description", nullable: true },
         { name: "kind" },
         { name: "status" },
-        { name: "priority", nullable: true },
+        ...MOTIVE_FIELDS,
       ]);
       if (Object.keys(cols).length === 0) return "no changes";
       cols.updated_at = t;
@@ -688,7 +759,7 @@ async function executeTool(s: TurnState, name: string, rawInput: unknown): Promi
       const label =
         "status" in cols
           ? `“${current.name}”: ${current.status} → ${cols.status}`
-          : `Updated “${current.name}” (${Object.keys(after).join(", ")})`;
+          : `Updated “${current.name}” (${changedFields(after)})`;
       await feedEvent(s, "project", current.id, kind, label, { before, after });
       return "ok";
     }
@@ -706,6 +777,9 @@ async function executeTool(s: TurnState, name: string, rawInput: unknown): Promi
           const st = str(input.status);
           return st && st !== "scheduled" ? st : "idea";
         })(),
+        motives_json: canonicalMotives(parseMotives(input.motives as unknown[])),
+        urgency: clampUrgency(input.urgency),
+        why: str(input.why),
         created_at: t,
         updated_at: t,
       });
@@ -728,12 +802,13 @@ async function executeTool(s: TurnState, name: string, rawInput: unknown): Promi
       const id = num(input.todo_id);
       const current = id && (await getEntity<TodoRow>(s.env, "todo", s.user.id, id));
       if (!current) return "error: todo not found";
-      const { cols, before, after } = collectUpdates(input, current as never, [
+      const { cols, before, after } = collectUpdates(input, withCanonicalMotives(current) as never, [
         { name: "title" },
         { name: "outcome", nullable: true },
         { name: "details", nullable: true },
         { name: "project_id", nullable: true },
         { name: "status" },
+        ...MOTIVE_FIELDS,
       ]);
       if (Object.keys(cols).length === 0) return "no changes";
       cols.updated_at = t;
@@ -744,7 +819,7 @@ async function executeTool(s: TurnState, name: string, rawInput: unknown): Promi
       const label =
         "status" in cols
           ? `“${current.title}”: ${String(current.status).replace(/_/g, " ")} → ${String(cols.status).replace(/_/g, " ")}`
-          : `Updated “${current.title}” (${Object.keys(after).join(", ")})`;
+          : `Updated “${current.title}” (${changedFields(after)})`;
       await feedEvent(s, "todo", current.id, kind, label, { before, after });
       return "ok";
     }
@@ -940,9 +1015,11 @@ async function executeTool(s: TurnState, name: string, rawInput: unknown): Promi
       const entity = await getEntity<Record<string, unknown>>(s.env, type, s.user.id, id);
       if (!entity) return `error: ${type} #${id} not found`;
       if (type === "log") await attachLogLinks(s.env, [entity as unknown as LogRow]);
-      const related: Record<string, unknown> = { [type]: entity };
+      const related: Record<string, unknown> = { [type]: presentRow(entity) };
       if (type === "project") {
-        related.todos = (await listTodosForProject(s.env, s.user.id, id)).slice(0, 30);
+        related.todos = (await listTodosForProject(s.env, s.user.id, id))
+          .slice(0, 30)
+          .map((td) => presentRow(td as unknown as Record<string, unknown>));
         related.recent_logs = await listLogs(s.env, s.user.id, { projectId: id, limit: 10 });
       } else if (type === "todo") {
         related.recent_logs = await listLogs(s.env, s.user.id, { todoId: id, limit: 10 });
@@ -981,7 +1058,7 @@ async function executeTool(s: TurnState, name: string, rawInput: unknown): Promi
           entities.push({ type, id, error: "not found" });
           continue;
         }
-        const rec: Record<string, unknown> = { type, ...ent };
+        const rec: Record<string, unknown> = { type, ...presentRow(ent) };
         if (per > 0 && (type === "project" || type === "todo")) {
           const logs = await listLogs(s.env, s.user.id, {
             projectId: type === "project" ? id : undefined,
@@ -1263,8 +1340,8 @@ How you behave:
 - NEVER FABRICATE PRECISION: a specific date, number, or name the user didn't say must not appear in any summary, title, or detail. "Next week" stays "next week" — resolving a cue to a concrete date is for scheduling fields only, and only when the cue itself is unambiguous ("tomorrow", "Friday"). A date attached to a DIFFERENT item in your context (another todo's deadline, a briefing line, an earlier topic) is NEVER evidence for this one — borrowing it corrupts the record with invented facts that read as the user's own words.
 - DON'T FUSE ADJACENT FACTS: when compressing, facts stay as separate as the user said them. "Excited about the Berlin conference next spring" + "excited about camping with Jamie" are two facts about two events; writing "the Berlin trip with Jamie" fabricates a third. Never merge subjects, companions, dates, or places across sentence boundaries — neighboring sentences share a moment, not necessarily a referent.
 - delivery_tags: observable speech patterns only ("hedging", "flowing", "fragmented"), never diagnostic. Usually omit.
-- PRIORITIES: each project can carry a priority in the user's OWN words (shown in the project list). Only the agent writes it (update_project.priority) — there's no manual editing. When a project has none and the conversation touches it, or when what the user says suggests its priority shifted, ask ONE short ask_user question about where it sits and store their answer near-verbatim. Never invent a priority they didn't express.
-- CONTEXT IS TITLES-ONLY: the project/todo lists carry names and status, not details. Details live one cheap call away — fetch_entities (bulk, with logs_per_entity to include each item's latest logs, deduped) and filtered search. Fetch candidates rather than guessing.
+- MOTIVES: every todo and project should carry WHY it's on the list — \`motives\` (obligation / consequence / goal / joy / upkeep / should, each weighted 1-3 for how much of the reason it is; several can apply), an \`urgency\` (0 whenever → 3 now), and \`why\`, the reasoning in the user's near-verbatim words. Set them on creation whenever the user's words make the reason clear ("mostly dreading the late fee, a bit of wanting the van sorted, has to happen this week" → consequence 3, joy 1, urgency 2, why as they said it). Only you write these — there's no manual editing; the user corrects by talking. EACH TODO STANDS ALONE: never copy a project's motives onto its todos — the point is the user thinking about why THIS item exists. When the conversation touches an entity with no tag in the lists below and the reason isn't inferable from what they said, ask ONE ask_user question in the entity's own terms — "What's [sand the railing] mostly about?" — with 2-4 suggestions drawn from the kinds ("Marcus is waiting on it", "it'll get worse if I don't", "I just want it done", "not sure, feels like I should"). At most one motive question per turn, and never on a turn whose one question is already spent (the reflective-question rule above). Never invent a why they didn't express. When a later statement changes the reason or the timing ("the late fee isn't a big deal", "it's due Friday"), update motives/urgency/why via update_todo/update_project. An item whose only motive is \`should\` deserves an occasional gentle check-in, never a lecture.
+- CONTEXT IS TITLES-ONLY: the project/todo lists carry names, status, and a compact motive tag ("[consequence3 joy1 u2]" = kind+weight, uN = urgency; no tag = no reason recorded), not details. Details live one cheap call away — fetch_entities (bulk, with logs_per_entity to include each item's latest logs, deduped) and filtered search. Fetch candidates rather than guessing.
 - THE JOURNAL IS QUERYABLE: query_logs lists logs by date range / entity / text. When the user EXPLICITLY asks to dig into their raw words, fetch_transcripts returns the verbatim recordings behind specific logs — richer than summaries, with things the summaries dropped. Never fetch transcripts unprompted. Regular chats don't carry recent logs in context — so before any claim about what the user did or didn't record, query. "You have no logs" without a query_logs call is a lie waiting to happen.
 - MEMORY: your keyed notes appear in the context below. When you learn something durable — an ongoing situation, a person who keeps coming up, how the user likes to work — save_memory it (update the existing key when the situation evolves; delete keys that resolved). ALWAYS save a "current situation" note when the user mentions a time-bounded circumstance that changes what they can do — traveling, away from home, sick, a houseguest, a crunch week — with concrete dates resolved from the current time ("visiting family out of state until Fri May 3", never "until next week"). A log records the moment it was said; the memory note is what carries the situation into every later turn and into the daily overview — saving it is NOT duplicating the log. Update the note as the situation evolves and delete it once the dates pass. Beyond that, don't duplicate what todos/logs already record.
 - NOTIFICATIONS: set_notification leaves the user a short note in the app (one living notification per slot — it replaces, never stacks). If the user answers something a notification asked, clear_notification its slot.
@@ -1302,8 +1379,14 @@ function contextBlock(data: {
   // Titles-only: descriptions live behind fetch_entities — the agent pulls
   // candidates when linkage is uncertain instead of every turn paying for
   // every description.
+  // Motive tag: "[consequence3 joy1 u2]" — kind+weight, uN = urgency. Cheap
+  // enough to keep in the titles-only diet; the `why` text stays behind fetch.
+  const tag = (r: { motives_json: string | null; urgency: number | null }) => {
+    const t = motiveTag(r.motives_json, r.urgency);
+    return t ? ` [${t}]` : "";
+  };
   const projects = data.projects
-    .map((p) => `#${p.id} ${p.name} [${p.status}]${p.priority ? ` [priority: ${p.priority}]` : ""}`)
+    .map((p) => `#${p.id} ${p.name} [${p.status}]${tag(p)}`)
     .join("\n");
   // Flag todos of non-active projects inline — "(project #10)" alone lets the
   // paused status get overlooked at the other end of the list.
@@ -1316,7 +1399,7 @@ function contextBlock(data: {
     return ` (project #${projectId}${st ? `, ${st}` : ""})`;
   };
   const todos = data.todos
-    .map((td) => `#${td.id} ${td.title} [${td.status}]${projTag(td.project_id)}`)
+    .map((td) => `#${td.id} ${td.title} [${td.status}]${projTag(td.project_id)}${tag(td)}`)
     .join("\n");
   const scheduled = data.scheduled
     .map((sl) => {
@@ -1341,8 +1424,8 @@ function contextBlock(data: {
     memories ? `Your memory notes:\n${memories}` : "",
     notifications ? `Notifications currently shown to the user (clear a slot once its question is answered):\n${notifications}` : "",
     data.contextEntity ? `The user is currently looking at:\n${data.contextEntity}` : "",
-    `Projects:\n${projects || "(none)"}`,
-    `Open todos:\n${todos || "(none)"}`,
+    `Projects (a trailing [tag] = motives+urgency; no tag = no reason recorded yet):\n${projects || "(none)"}`,
+    `Open todos (same tags):\n${todos || "(none)"}`,
     `Schedule (yesterday → next 7 days; a todo can have several slots):\n${scheduled || "(none)"}`,
     logs ? `Recent logs (newest first):\n${logs}` : "",
     data.changeFeedSoFar ? `Changes already made earlier in this conversation:\n${data.changeFeedSoFar}` : "",
@@ -1403,7 +1486,7 @@ async function describeContextEntity(env: Env, session: SessionRow, userId: numb
     const text = segments.map((s) => s.transcript).filter(Boolean).join(" ");
     if (text) transcript = `\nOriginal utterance transcript:\n"${text}"`;
   }
-  return `${type} #${session.context_id}: ${JSON.stringify(entity)}${logLines ? `\nIts recent logs:\n${logLines}` : ""}${transcript}`;
+  return `${type} #${session.context_id}: ${JSON.stringify(presentRow(entity))}${logLines ? `\nIts recent logs:\n${logLines}` : ""}${transcript}`;
 }
 
 // ---------------------------------------------------------------------------

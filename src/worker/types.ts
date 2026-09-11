@@ -67,7 +67,12 @@ export interface ProjectRow {
   user_id: number;
   name: string;
   description: string | null;
-  priority: string | null;
+  /** JSON [{kind, weight}] — see src/shared/motives.ts. */
+  motives_json: string | null;
+  /** 0 whenever … 3 now; entity-level. */
+  urgency: number | null;
+  /** The reasoning in the user's own words. */
+  why: string | null;
   kind: ProjectKind;
   status: "active" | "paused" | "completed" | "abandoned";
   created_at: number;
@@ -82,6 +87,12 @@ export interface TodoRow {
   outcome: string | null;
   details: string | null;
   status: TodoStatus;
+  /** JSON [{kind, weight}] — see src/shared/motives.ts. */
+  motives_json: string | null;
+  /** 0 whenever … 3 now; entity-level. */
+  urgency: number | null;
+  /** The reasoning in the user's own words. */
+  why: string | null;
   /** When scheduled: epoch ts; local midnight when all_day. */
   scheduled_start: number | null;
   /** 1 = day-level ("any time" that day), no specific hour. */

@@ -76,7 +76,9 @@ function payloadDetail(e: EventRecord): string {
       return `: ${String(payload.before.status).replace(/_/g, " ")} → ${String(payload.after.status).replace(/_/g, " ")}`;
     }
     if (payload?.after) {
-      return ` (${Object.keys(payload.after).join(", ")})`;
+      return ` (${Object.keys(payload.after)
+        .map((k) => (k === "motives_json" ? "motives" : k))
+        .join(", ")})`;
     }
   } catch {
     // no payload detail
