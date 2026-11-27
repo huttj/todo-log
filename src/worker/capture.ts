@@ -23,6 +23,7 @@ import {
 import { transcribe } from "./transcribe";
 import { runTurn } from "./agent";
 import type { AudioSegmentRow, LogRow, MessageRow, SessionRow } from "./types";
+import { audioHeaders, safeAudioType } from "./media";
 
 export const capture = new Hono<AppContext>();
 capture.use("*", requireEnabled);
@@ -206,7 +207,7 @@ capture.post("/messages/:id/segments", async (c) => {
 
   const r2Key = `audio/${user.id}/${message.id}/${seq}.webm`;
   await c.env.MEDIA.put(r2Key, audio, {
-    httpMetadata: { contentType: c.req.header("content-type") ?? "audio/webm" },
+    httpMetadata: { contentType: safeAudioType(c.req.header("content-type")) },
   });
   const segment = await insertRow<AudioSegmentRow>(c.env, "audio_segments", {
     message_id: message.id,
@@ -457,9 +458,6 @@ capture.get("/audio/:segmentId", async (c) => {
   const object = await c.env.MEDIA.get(segment.r2_key);
   if (!object) return c.json({ error: "audio missing" }, 404);
   return new Response(object.body as ReadableStream, {
-    headers: {
-      "content-type": object.httpMetadata?.contentType ?? "audio/webm",
-      "cache-control": "private, max-age=3600",
-    },
+    headers: audioHeaders(object.httpMetadata?.contentType),
   });
 });

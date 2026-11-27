@@ -8,6 +8,7 @@ import { pushToUser } from "./push";
 import { isAdmin } from "./signup";
 import { transcribe } from "./transcribe";
 import type { Env, UserRow } from "./types";
+import { audioHeaders, safeAudioType } from "./media";
 
 export interface SupportMessageRow {
   id: number;
@@ -138,7 +139,7 @@ support.post("/support/transcribe", async (c) => {
   }
   const key = `support/tmp/${user.id}/${Date.now()}.webm`;
   await c.env.MEDIA.put(key, audio, {
-    httpMetadata: { contentType: c.req.header("content-type") ?? "audio/webm" },
+    httpMetadata: { contentType: safeAudioType(c.req.header("content-type")) },
   });
   return c.json({ text, r2_key: key, words });
 });
@@ -205,9 +206,6 @@ support.get("/support/audio/:id", async (c) => {
   const object = await c.env.MEDIA.get(msg.r2_key);
   if (!object) return c.json({ error: "audio missing" }, 404);
   return new Response(object.body as ReadableStream, {
-    headers: {
-      "content-type": object.httpMetadata?.contentType ?? "audio/webm",
-      "cache-control": "private, max-age=3600",
-    },
+    headers: audioHeaders(object.httpMetadata?.contentType),
   });
 });

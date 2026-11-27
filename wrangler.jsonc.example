@@ -9,6 +9,8 @@
   "compatibility_date": "2026-08-01",
   "compatibility_flags": ["nodejs_compat"],
   "workers_dev": true,
+  // Workers Logs: keeps request and console logs, so access can be audited.
+  "observability": { "enabled": true },
   "routes": [
     { "pattern": "todolo.gg", "custom_domain": true },
     { "pattern": "www.todolo.gg", "custom_domain": true }

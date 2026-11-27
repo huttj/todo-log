@@ -108,8 +108,16 @@ export async function authCallback(c: Context<AppContext>) {
   const email = String(claims.email ?? "");
   const name = typeof claims.name === "string" ? claims.name : null;
   if (!sub || !email) return c.text("id_token missing sub/email", 502);
+  // Google can issue an id_token for an address the account never proved it
+  // owns. Accept only verified addresses.
+  if (claims.email_verified !== true && claims.email_verified !== "true") {
+    return c.text("Sign-in needs a Google account with a verified email address.", 403);
+  }
 
   const user = await upsertUser(c.env, { googleSub: sub, email, name });
+  if (!user) {
+    return c.text("This email address belongs to another Google account on Todo Log.", 403);
+  }
   await saveGoogleTokens(c.env, user.id, {
     accessToken: tokens.access_token,
     refreshToken: tokens.refresh_token ?? null,
