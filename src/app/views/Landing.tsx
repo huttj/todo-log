@@ -2,13 +2,26 @@
 // half of getting things done — tasks stall on unprocessed uncertainty and
 // emotion, not laziness. Two pillars: (1) talk through what's making it hard,
 // (2) a long-running feedback loop on your own efforts. Mockups are CSS-drawn
-// (no real user data); the beta form posts to the public /prospects endpoint.
+// (no real user data). Sign-ups are closed: the page sends new people to GitHub.
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faMicrophone, faPlay } from "@fortawesome/free-solid-svg-icons";
+import { useLocation } from "react-router-dom";
+import { GITHUB_URL, SETUP_URL } from "../links";
 
 export default function Landing() {
+  const params = new URLSearchParams(useLocation().search);
+  const notice = params.has("deleted")
+    ? "Your account and all your data are deleted."
+    : params.has("closed")
+      ? "There is no account for that Google address, and this site no longer takes new accounts. Nothing was saved."
+      : null;
   return (
     <div className="landing">
+      {notice && (
+        <p className="landing-notice" role="status">
+          {notice}
+        </p>
+      )}
       <header className="landing-head">
         <h1>Todo Log</h1>
         <a className="google-btn slim" href="/api/auth/google">
@@ -24,10 +37,15 @@ export default function Landing() {
           the plan, catches the feelings, briefs your morning, and learns how you work.
         </p>
         <div className="hero-cta">
-          <a className="google-btn" href="/api/auth/google">
-            Sign up for the beta
+          <a className="google-btn" href={GITHUB_URL}>
+            Get it on GitHub
           </a>
         </div>
+        <p className="hero-note">
+          This site is closed to new accounts. You can run your own copy on Cloudflare. Already have
+          an account? <a href="/api/auth/google">Sign in</a> to use it, or to export or delete your
+          data.
+        </p>
         <CaptureMockup />
       </section>
 
@@ -155,12 +173,12 @@ export default function Landing() {
         </div>
       </section>
 
-      <BetaForm />
+      <SelfHost />
 
       {/* div, not <footer> — the app shell styles bare `footer` as a fixed,
           pointer-events-none overlay for the Talk button. */}
       <div className="landing-foot">
-        <span>Todo Log — in private beta</span>
+        <a href={GITHUB_URL}>GitHub</a>
         <a href="/terms">Terms</a>
         <a href="/privacy">Privacy</a>
         <a href="/api/auth/google">Sign in</a>
@@ -302,19 +320,25 @@ function OverviewMockup() {
   );
 }
 
-// -- Beta signup: Google first, so the lead IS the account ------------------
+// -- Run your own: the code is public, and this site takes no new accounts ---
 
-function BetaForm() {
+function SelfHost() {
   return (
-    <section id="beta" className="beta">
-      <h3>Sign up for the beta</h3>
+    <section id="self-host" className="self-host">
+      <h3>Run your own copy</h3>
       <p>
-        Todo Log is in private beta. Sign in with Google to claim your spot — you'll land on the
-        waitlist, tell us what keeps stalling for you, and we'll email you when you're in.
+        This site no longer takes new accounts, but the code is on GitHub. You can run Todo Log on
+        your own Cloudflare account, with your own keys and your own data. The setup guide covers
+        each step, and there is a guide for coding agents if you want one to do it with you.
       </p>
-      <a className="google-btn" href="/api/auth/google">
-        Sign up with Google
-      </a>
+      <div className="hero-cta">
+        <a className="google-btn" href={GITHUB_URL}>
+          View on GitHub
+        </a>
+        <a className="google-btn quiet" href={SETUP_URL}>
+          Read the setup guide
+        </a>
+      </div>
     </section>
   );
 }

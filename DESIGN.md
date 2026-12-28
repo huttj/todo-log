@@ -88,10 +88,10 @@ the personal phase.
 
 ## Auth & signup
 
-Google OAuth is both sign-in and the Calendar grant. One-way door: anyone can sign
-in, but only users with `enabled=1` (bootstrapped from `ALLOWLIST_EMAILS` env) get
-in. Everyone else lands on a form: "beta user call" interest or "notify me" —
-captured in `prospects` for follow-up.
+Google OAuth is the sign-in. Sign-ups are closed: only an email in
+`ALLOWLIST_EMAILS` gets a new account. Existing accounts keep working, and every
+signed-in person can export or delete their data, also without `enabled=1`. The
+`prospects` table holds signup notes from the closed beta; nothing writes to it.
 
 ## UI surface
 

@@ -4,7 +4,7 @@
 // and full export are rights, not favors.
 import { Link } from "react-router-dom";
 
-const EFFECTIVE = "August 12, 2026";
+const EFFECTIVE = "December 27, 2026";
 
 function LegalShell(props: { title: string; children: React.ReactNode }) {
   return (
@@ -53,7 +53,7 @@ export function Terms() {
 
       <h2>3. Beta status</h2>
       <p>
-        Todo Log is in beta. Features may change or disappear, behavior may be imperfect, and
+        Todo Log is in beta, and this site no longer takes new accounts. Features may change or disappear, behavior may be imperfect, and
         despite real care on our part, bugs could cause data to be lost. We work to prevent that —
         recordings upload as you speak and changes are journaled — but you accept beta software
         for what it is.
@@ -99,15 +99,14 @@ export function Terms() {
 
       <h2>7. Pricing</h2>
       <p>
-        Todo Log is free during the beta. Paid plans are planned; if that affects your account we
-        will tell you clearly and in advance, and you'll be able to export everything and leave
-        instead if you prefer.
+        Todo Log is free for existing accounts. If that ever changes, we will tell you clearly and
+        in advance, and you'll be able to export everything and leave instead if you prefer.
       </p>
 
       <h2>8. Ending things</h2>
       <p>
-        You can stop using Todo Log at any time and delete your account and data (see the Privacy
-        Policy for how deletion works). We may suspend or terminate accounts that violate these
+        You can stop using Todo Log at any time, and export or delete your data yourself (see the
+        Privacy Policy for how deletion works). We may suspend or terminate accounts that violate these
         Terms, with notice unless the violation makes notice impractical. If we ever discontinue
         the Service, we'll give you reasonable notice and a way to export your data first.
       </p>
@@ -248,21 +247,22 @@ export function Privacy() {
 
       <h2>6. Retention and deletion</h2>
       <p>
-        Your content is kept for as long as your account is active. When you delete your account,
-        it deactivates immediately and all of your data — content, recordings, derived data — is
-        permanently purged within 30 days (the window exists to cover mistakes and backup
-        cycles). During those 30 days you can change your mind; after them, the data is gone.
+        Your content is kept for as long as you have an account. When you delete your account, all
+        of your data — content, recordings, derived data — is deleted immediately, and you can't
+        undo it. Our database provider keeps recovery history for up to 30 days, so traces of
+        deleted database records can remain there until that period ends. Recordings are not part
+        of that history.
       </p>
 
       <h2>7. Your rights</h2>
       <p>We offer these to everyone, not just where GDPR requires them:</p>
       <ul>
         <li>
-          <strong>Export:</strong> request your data and we'll provide a complete export —
-          content, recordings, everything — with a download link held for 30 days.
+          <strong>Export:</strong> download a ZIP file with your content and messages, and your
+          voice recordings if you want them, from Settings.
         </li>
         <li>
-          <strong>Deletion:</strong> the right to be forgotten, as described above.
+          <strong>Deletion:</strong> delete everything from Settings, as described above.
         </li>
         <li>
           <strong>Access and correction:</strong> see what we hold and fix what's wrong (most of
@@ -270,7 +270,7 @@ export function Privacy() {
         </li>
       </ul>
       <p>
-        To exercise any of these, use the in-app support chat or email{" "}
+        For help with any of these, use the in-app support chat or email{" "}
         <a href="mailto:support@todolo.gg">support@todolo.gg</a>. We respond within 30 days, usually
         much faster.
       </p>
@@ -287,7 +287,7 @@ export function Privacy() {
       <h2>9. Notifications</h2>
       <p>
         Push notifications are opt-in per device and can be disabled any time in Settings or your
-        browser. Signup and support emails come from todolo.gg.
+        browser. Support emails come from todolo.gg.
       </p>
 
       <h2>10. Children</h2>

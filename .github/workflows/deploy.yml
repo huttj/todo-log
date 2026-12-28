@@ -4,6 +4,9 @@
 #   CLOUDFLARE_API_TOKEN  — dash.cloudflare.com → profile → API Tokens →
 #                           "Edit Cloudflare Workers" template, plus D1:Edit
 #   CLOUDFLARE_ACCOUNT_ID — dash.cloudflare.com → Workers & Pages → right rail
+#
+# This workflow deploys the maintainer's site only. To deploy your own copy, see
+# docs/SELF_HOSTING.md.
 name: Deploy
 on:
   push:
@@ -13,6 +16,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   deploy:
+    if: github.repository == 'huttj/todo-log'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -24,10 +28,10 @@ jobs:
       # wrangler.jsonc is untracked (account identifiers) — build it from the
       # template + repo secrets before anything that reads it.
       - name: Materialize wrangler.jsonc
-        run: |
-          sed -e "s/__D1_DATABASE_ID__/${{ secrets.D1_DATABASE_ID }}/" \
-              -e "s/__R2_BUCKET_NAME__/${{ secrets.R2_BUCKET_NAME }}/" \
-              wrangler.jsonc.example > wrangler.jsonc
+        run: node scripts/production-config.mjs
+        env:
+          D1_DATABASE_ID: ${{ secrets.D1_DATABASE_ID }}
+          R2_BUCKET_NAME: ${{ secrets.R2_BUCKET_NAME }}
       - run: npm run typecheck
       - run: npm run build
       - name: Apply D1 migrations

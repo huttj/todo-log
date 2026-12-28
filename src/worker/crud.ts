@@ -31,7 +31,7 @@ import { listMemories, saveMemory, listDismissals, setDismissal, resolvePlannedS
 import { saveSubscription, pushToUser } from "./push";
 import { hybridSearch } from "./embeddings";
 import { checkinForUser } from "./sweep";
-import { isAdmin } from "./signup";
+import { isAdmin } from "./admin";
 import type { Env, EntityType, ProjectRow, TodoRow } from "./types";
 
 export const crud = new Hono<AppContext>();
@@ -406,22 +406,6 @@ crud.post("/dismissals", async (c) => {
   return c.json({ ok: true, slots_done: slotsDone });
 });
 
-// -- Account deletion (scheduled; signing back in cancels) ------------------
-
-const DELETION_GRACE = 30 * 86400;
-
-crud.post("/account/delete", async (c) => {
-  const user = c.get("user");
-  if (isAdmin(c.env, user.email)) {
-    return c.json({ error: "admin accounts can't be deleted from the app" }, 400);
-  }
-  const deleteAfter = now() + DELETION_GRACE;
-  await c.env.DB.prepare(`UPDATE users SET delete_after = ? WHERE id = ?`)
-    .bind(deleteAfter, user.id)
-    .run();
-  return c.json({ ok: true, delete_after: deleteAfter });
-});
-
 // -- Web push subscriptions -------------------------------------------------
 
 crud.get("/push/key", (c) => c.json({ key: c.env.VAPID_PUBLIC_KEY ?? null }));
@@ -463,6 +447,9 @@ crud.post("/checkin/run", async (c) => {
 });
 
 // -- Admin: user management (allowlisted operator only) ---------------------
+
+/** Admin-scheduled deletions wait this long; signing back in cancels them. */
+const DELETION_GRACE = 30 * 86400;
 
 const requireAdmin = async (
   c: { env: Env; get: (k: "user") => { email: string } },

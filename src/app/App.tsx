@@ -30,8 +30,10 @@ import Landing from "./views/Landing";
 import Capture, { type CaptureContext } from "./Capture";
 import { TALK_EVENT, type TalkRequest } from "./talk";
 import { trackPath } from "./nav";
+import AccountData from "./AccountData";
+import { GITHUB_URL } from "./links";
 
-type AuthState = "loading" | "signed-out" | "waitlist" | "ready";
+type AuthState = "loading" | "signed-out" | "no-access" | "ready";
 
 export default function App() {
   const [auth, setAuth] = useState<AuthState>("loading");
@@ -51,7 +53,7 @@ export default function App() {
   }, [auth]);
   useEffect(() => {
     const kick = () => {
-      if (authRef.current === "ready" || authRef.current === "waitlist") {
+      if (authRef.current === "ready" || authRef.current === "no-access") {
         window.location.href = "/";
       }
     };
@@ -174,7 +176,7 @@ export default function App() {
     api<Me>("/me")
       .then((m) => {
         setMe(m);
-        setAuth(m.enabled ? "ready" : "waitlist");
+        setAuth(m.enabled ? "ready" : "no-access");
       })
       .catch((e) => {
         setAuth(e instanceof ApiError && e.status === 401 ? "signed-out" : "signed-out");
@@ -187,7 +189,7 @@ export default function App() {
 
   if (auth === "loading") return <Splash text="Loading…" />;
   if (auth === "signed-out") return <Landing />;
-  if (auth === "waitlist") return <Waitlist email={me?.email ?? ""} />;
+  if (auth === "no-access") return <NoAccess me={me} />;
 
   const viewProps = { refreshKey, onFocus: setFocus };
 
@@ -303,51 +305,26 @@ function Splash(props: { text: string }) {
   );
 }
 
-function Waitlist(props: { email: string }) {
-  const [name, setName] = useState("");
-  const [note, setNote] = useState("");
-  const [wantsCall, setWantsCall] = useState(false);
-  const [submitted, setSubmitted] = useState(false);
-
-  async function submit() {
-    await post("/prospects", { email: props.email, name, note, wantsBetaCall: wantsCall });
-    setSubmitted(true);
-  }
-
-  if (submitted) {
-    return (
-      <div className="splash">
-        <h1>Todo Log</h1>
-        <p>
-          Thanks for signing up! Book your beta call now — it's the fastest way in — and keep an
-          eye on {props.email}.
-        </p>
-        <a className="google-btn" href="https://calendar.app.google/Qx1fw2wu89dJkZSw5" target="_blank" rel="noreferrer">
-          Book your beta call
-        </a>
-      </div>
-    );
-  }
-
+/** Signed in, but the account was never enabled. There is no app to show, but
+ * the person can still take or delete what is stored about them. */
+function NoAccess(props: { me: Me | null }) {
   return (
-    <div className="splash waitlist">
+    <div className="no-access">
       <h1>Todo Log</h1>
       <p>
-        You're on the waitlist. Tell us a bit about what keeps stalling for you (optional) — it
-        helps us pick beta testers.
+        The beta is closed, and this account ({props.me?.email}) was not given access. Thank you for
+        your interest. The code is public, so you can{" "}
+        <a href={GITHUB_URL}>run your own copy from GitHub</a>.
       </p>
-      <input placeholder="Your name" value={name} onChange={(e) => setName(e.target.value)} />
-      <textarea
-        placeholder="What keeps stalling for you? (optional)"
-        value={note}
-        onChange={(e) => setNote(e.target.value)}
-      />
-      <label className="waitlist-call">
-        <input type="checkbox" checked={wantsCall} onChange={(e) => setWantsCall(e.target.checked)} />
-        I'm up for a beta user call
-      </label>
-      <button onClick={submit} disabled={!wantsCall} title={wantsCall ? "Submit" : "Check the box above first"}>
-        Notify me
+      <AccountData canDelete={!props.me?.is_admin} />
+      <button
+        className="link"
+        onClick={async () => {
+          await post("/auth/signout").catch(() => {});
+          window.location.href = "/";
+        }}
+      >
+        Sign out
       </button>
     </div>
   );

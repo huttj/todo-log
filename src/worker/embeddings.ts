@@ -112,7 +112,7 @@ export async function semanticSearch(
 export async function deleteVectors(env: Env, ids: string[]): Promise<void> {
   if (!env.VECTORS || ids.length === 0) return;
   for (let i = 0; i < ids.length; i += 500) {
-    await env.VECTORS.deleteByIds(ids.slice(i, i + 500)).catch(() => {});
+    await env.VECTORS.deleteByIds(ids.slice(i, i + 500));
   }
 }
 

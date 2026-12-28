@@ -9,6 +9,7 @@ import type { CaptureContext } from "../Capture";
 import { pushSupported, pushEnabled, enablePush, disablePush } from "../push";
 import { getThemePref, setThemePref, type ThemePref } from "../theme";
 import { SupportThreadList } from "./Support";
+import AccountData from "../AccountData";
 
 interface UsageRow {
   day: string;
@@ -362,7 +363,7 @@ export default function Settings(props: {
         (s) => save({ ...cfg, briefing_refresh: s }),
         cfg.chat_briefing_updates
           ? "Chats can also rewrite the overview when they change the day's picture — plus this schedule and the refresh button on Today."
-          : "Chats never touch the overview — outside this schedule, only the refresh button on Today recomputes it.",
+          : "Chats never touch the overview — outside this schedule, only the refresh button on Today recomputes it. The schedule pauses after 14 days without activity.",
         <>
           <label className="setting-row toggle-row">
             <input
@@ -381,7 +382,7 @@ export default function Settings(props: {
         cfg.checkin_schedule,
         "off",
         (s) => save({ ...cfg, checkin_schedule: s }),
-        "The agent looks at what's open and may leave one short check-in note; it skips when you've chatted within the hour.",
+        "The agent looks at what's open and may leave one short check-in note; it skips when you've chatted within the hour, and pauses after 14 days without activity.",
         <CheckinNowButton />,
       )}
 
@@ -471,7 +472,7 @@ export default function Settings(props: {
         </button>
       </section>
 
-      {!props.me?.is_admin && <DangerZone />}
+      <AccountData canDelete={!props.me?.is_admin} />
 
       <p className="legal-links">
         <a href="/terms">Terms of Use</a> · <a href="/privacy">Privacy Policy</a>
@@ -481,36 +482,6 @@ export default function Settings(props: {
 }
 
 type AdminTab = "settings" | "users" | "support";
-
-function DangerZone() {
-  const [err, setErr] = useState<string | null>(null);
-  async function scheduleDeletion() {
-    const sure = window.confirm(
-      "Delete your account?\n\nYou'll be signed out now, and your account and ALL data — recordings, journal, todos, chats — will be permanently destroyed in 30 days.\n\nSigning back in before then cancels the deletion.",
-    );
-    if (!sure) return;
-    try {
-      await post("/account/delete");
-      await post("/auth/signout").catch(() => {});
-      window.location.href = "/";
-    } catch (e) {
-      setErr(String((e as Error).message ?? e));
-    }
-  }
-  return (
-    <section className="danger-zone">
-      <h2>Delete account</h2>
-      <p className="hint-left">
-        Signs you out immediately; everything is permanently destroyed 30 days later. Signing back
-        in before then cancels it.
-      </p>
-      <button className="danger-btn" onClick={() => void scheduleDeletion()}>
-        Delete my account…
-      </button>
-      {err && <p className="error">{err}</p>}
-    </section>
-  );
-}
 
 function SettingsTabs(props: { tab: AdminTab; onTab: (t: AdminTab) => void }) {
   const tabs: { key: AdminTab; label: string }[] = [

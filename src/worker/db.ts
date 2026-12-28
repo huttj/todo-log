@@ -16,6 +16,7 @@ import type {
   TodoScheduleRow,
   EntityType,
 } from "./types";
+import { isAdmin } from "./admin";
 
 export function now(): number {
   return Math.floor(Date.now() / 1000);
@@ -25,42 +26,44 @@ export function now(): number {
 // Users / auth
 // ---------------------------------------------------------------------------
 
-/** Find or create the user on sign-in; allowlisted emails come in enabled.
+/** Find the user on sign-in, or create one when the email is allowlisted.
+ * Any other new email gets "closed", and nothing is stored about it.
  * The account is keyed by Google's stable `sub`, not by email: an email match
  * whose stored `sub` differs is a different Google account, so it is refused
- * (returns null) instead of being given the existing account. */
+ * ("conflict") instead of being given the existing account. */
 export async function upsertUser(
   env: Env,
   input: { googleSub: string; email: string; name: string | null },
-): Promise<UserRow | null> {
+): Promise<UserRow | "conflict" | "closed"> {
   const bySub = await env.DB.prepare(`SELECT * FROM users WHERE google_sub = ?`)
     .bind(input.googleSub)
     .first<UserRow>();
   const byEmail = await env.DB.prepare(`SELECT * FROM users WHERE email = ?`)
     .bind(input.email)
     .first<UserRow>();
-  if (byEmail && byEmail.google_sub && byEmail.google_sub !== input.googleSub) return null;
-  if (bySub && byEmail && byEmail.id !== bySub.id) return null;
+  if (byEmail && byEmail.google_sub && byEmail.google_sub !== input.googleSub) return "conflict";
+  if (bySub && byEmail && byEmail.id !== bySub.id) return "conflict";
 
   const existing = bySub ?? byEmail;
   if (existing) {
-    return env.DB.prepare(
+    const updated = await env.DB.prepare(
       `UPDATE users SET google_sub = ?, email = ?, name = ?, delete_after = NULL
        WHERE id = ? RETURNING *`,
     )
       .bind(input.googleSub, input.email, input.name, existing.id)
       .first<UserRow>();
+    if (!updated) throw new Error("user update returned no row");
+    return updated;
   }
 
-  const allowlisted = env.ALLOWLIST_EMAILS.split(",")
-    .map((e) => e.trim().toLowerCase())
-    .includes(input.email.toLowerCase());
+  // Sign-ups are closed: only allowlisted emails get a new account.
+  if (!isAdmin(env, input.email)) return "closed";
   const row = await env.DB.prepare(
     `INSERT INTO users (google_sub, email, name, enabled, created_at)
-     VALUES (?, ?, ?, ?, ?)
+     VALUES (?, ?, ?, 1, ?)
      RETURNING *`,
   )
-    .bind(input.googleSub, input.email, input.name, allowlisted ? 1 : 0, now())
+    .bind(input.googleSub, input.email, input.name, now())
     .first<UserRow>();
   if (!row) throw new Error("user insert returned no row");
   return row;
@@ -87,30 +90,6 @@ export async function saveGoogleTokens(
   )
     .bind(userId, t.accessToken, t.refreshToken, t.expiresAt, t.scopes, now())
     .run();
-}
-
-export async function insertProspect(
-  env: Env,
-  input: { email: string; name: string | null; note: string | null; wantsBetaCall: boolean },
-): Promise<{ created: boolean }> {
-  const existing = await env.DB.prepare(`SELECT id FROM prospects WHERE lower(email) = lower(?)`)
-    .bind(input.email)
-    .first<{ id: number }>();
-  if (existing) {
-    await env.DB.prepare(
-      `UPDATE prospects SET name = COALESCE(?, name), note = COALESCE(?, note),
-         wants_beta_call = ? WHERE id = ?`,
-    )
-      .bind(input.name, input.note, input.wantsBetaCall ? 1 : 0, existing.id)
-      .run();
-    return { created: false };
-  }
-  await env.DB.prepare(
-    `INSERT INTO prospects (email, name, note, wants_beta_call, created_at) VALUES (?, ?, ?, ?, ?)`,
-  )
-    .bind(input.email, input.name, input.note, input.wantsBetaCall ? 1 : 0, now())
-    .run();
-  return { created: true };
 }
 
 // ---------------------------------------------------------------------------

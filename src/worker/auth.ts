@@ -115,7 +115,8 @@ export async function authCallback(c: Context<AppContext>) {
   }
 
   const user = await upsertUser(c.env, { googleSub: sub, email, name });
-  if (!user) {
+  if (user === "closed") return c.redirect("/?closed");
+  if (user === "conflict") {
     return c.text("This email address belongs to another Google account on Todo Log.", 403);
   }
   await saveGoogleTokens(c.env, user.id, {
@@ -141,8 +142,8 @@ async function loadSessionUser(c: Context<AppContext>): Promise<UserRow | null> 
   return userId ? getUser(c.env, userId) : null;
 }
 
-/** Load the signed-in user or 401. Does not require `enabled` — waitlisted
- * users still need /api/me to see their state. */
+/** Load the signed-in user or 401. Does not require `enabled`: accounts that were
+ * never enabled still need /api/me, the export and deletion. */
 /** A pending deletion means signed out, everywhere: sessions are stateless
  * cookies, so this check is what "signs you out" — and only a fresh Google
  * sign-in (which clears delete_after) gets back in. */

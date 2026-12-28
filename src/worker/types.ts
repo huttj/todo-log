@@ -8,12 +8,14 @@ export interface Env {
   GOOGLE_CLIENT_ID: string;
   GOOGLE_CLIENT_SECRET: string;
   SESSION_SECRET: string;
-  /** Comma-separated emails auto-enabled on first sign-in. */
+  /** Comma-separated emails that may create an account. Each one is an admin. */
   ALLOWLIST_EMAILS: string;
   TIMEZONE: string;
   /** Web push (unset = push disabled). */
   VAPID_PUBLIC_KEY?: string;
   VAPID_PRIVATE_KEY?: string;
+  /** Contact for push services: a mailto: or https: URL. */
+  VAPID_SUBJECT?: string;
   /** Vectorize index for semantic search (768-dim bge embeddings). */
   VECTORS?: {
     upsert(vectors: { id: string; values: number[]; metadata?: Record<string, unknown> }[]): Promise<unknown>;
@@ -22,16 +24,6 @@ export interface Env {
       opts: { topK: number; filter?: Record<string, unknown>; returnMetadata?: boolean | string },
     ): Promise<{ matches: { id: string; score: number; metadata?: Record<string, unknown> }[] }>;
     deleteByIds(ids: string[]): Promise<unknown>;
-  };
-  /** Cloudflare Email Service binding — transactional sending to anyone. */
-  EMAIL?: {
-    send(message: {
-      to: string;
-      from: string;
-      subject: string;
-      html?: string;
-      text?: string;
-    }): Promise<{ messageId?: string }>;
   };
 }
 

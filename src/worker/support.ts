@@ -5,7 +5,7 @@ import type { AppContext } from "./auth";
 import { requireEnabled } from "./auth";
 import { now, setNotification } from "./db";
 import { pushToUser } from "./push";
-import { isAdmin } from "./signup";
+import { isAdmin } from "./admin";
 import { transcribe } from "./transcribe";
 import type { Env, UserRow } from "./types";
 import { audioHeaders, safeAudioType } from "./media";

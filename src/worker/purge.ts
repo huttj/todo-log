@@ -28,20 +28,23 @@ const DELETE_ORDER = [
   `DELETE FROM agent_memory WHERE user_id = ?1`,
   `DELETE FROM push_subscriptions WHERE user_id = ?1`,
   `DELETE FROM briefings WHERE user_id = ?1`,
+  `DELETE FROM provider_keys WHERE user_id = ?1`,
+  // Admins get a notification with an excerpt of each support message. D1 binds
+  // numbers as REAL, so without the cast the slot would be 'support:2.0'.
+  `DELETE FROM notifications WHERE slot = 'support:' || CAST(?1 AS INTEGER)`,
 ];
 
 async function purgeR2Prefix(env: Env, prefix: string): Promise<void> {
-  let cursor: string | undefined;
-  do {
-    const listed = await env.MEDIA.list({ prefix, cursor });
-    for (const obj of listed.objects) {
-      await env.MEDIA.delete(obj.key).catch(() => {});
-    }
-    cursor = listed.truncated ? listed.cursor : undefined;
-  } while (cursor);
+  // Each pass deletes the whole page, so the next list starts from the top.
+  for (;;) {
+    const listed = await env.MEDIA.list({ prefix });
+    if (listed.objects.length === 0) return;
+    await env.MEDIA.delete(listed.objects.map((o) => o.key));
+  }
 }
 
-/** Destroys everything. Caller is responsible for having checked
+/** Destroys everything. Throws when any store fails, and is safe to run
+ * again: the user row goes last. Caller is responsible for having checked
  * delete_after (or admin intent). */
 export async function purgeUser(env: Env, user: UserRow): Promise<void> {
   // Vector ids must be gathered while the rows still exist.
@@ -56,12 +59,23 @@ export async function purgeUser(env: Env, user: UserRow): Promise<void> {
   for (const prefix of [`audio/${user.id}/`, `support/tmp/${user.id}/`, `support/${user.id}/`]) {
     await purgeR2Prefix(env, prefix);
   }
+  // Voice replies from an admin sit under the admin's prefix, not the user's.
+  const replies = await env.DB.prepare(
+    `SELECT r2_key FROM support_messages WHERE user_id = ? AND r2_key IS NOT NULL`,
+  )
+    .bind(user.id)
+    .all<{ r2_key: string }>();
+  if (replies.results.length > 0) await env.MEDIA.delete(replies.results.map((r) => r.r2_key));
   await env.DB.batch(DELETE_ORDER.map((sql) => env.DB.prepare(sql).bind(user.id)));
   await env.DB.prepare(`DELETE FROM prospects WHERE lower(email) = lower(?)`)
     .bind(user.email)
     .run();
+  // Signups in the closed beta left the admin a notification with the address.
+  await env.DB.prepare(`DELETE FROM notifications WHERE slot = 'signup' AND lower(title) = lower(?)`)
+    .bind(`Beta signup: ${user.email}`)
+    .run();
   await env.DB.prepare(`DELETE FROM users WHERE id = ?`).bind(user.id).run();
-  console.log(`purge: user ${user.id} (${user.email}) destroyed`);
+  console.log(`purge: user ${user.id} destroyed`);
 }
 
 /** Cron leg: destroy accounts whose grace period has elapsed. */

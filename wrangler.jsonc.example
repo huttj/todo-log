@@ -1,7 +1,8 @@
-// Template — the real wrangler.jsonc is untracked (it holds account-specific
-// identifiers). Local dev: `cp wrangler.jsonc.example wrangler.jsonc` and fill
-// in the placeholders. CI materializes it from repo secrets (see
-// .github/workflows/deploy.yml).
+// Template. Run `cp wrangler.jsonc.example wrangler.jsonc` and fill in the
+// placeholders (see docs/SELF_HOSTING.md). The real wrangler.jsonc is untracked
+// because it holds account-specific identifiers. The maintainer's deploy
+// workflow builds its own copy from this file, so keep the placeholder lines as
+// they are (see scripts/production-config.mjs).
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "todolog",
@@ -11,10 +12,9 @@
   "workers_dev": true,
   // Workers Logs: keeps request and console logs, so access can be audited.
   "observability": { "enabled": true },
-  "routes": [
-    { "pattern": "todolo.gg", "custom_domain": true },
-    { "pattern": "www.todolo.gg", "custom_domain": true }
-  ],
+  // Optional: your own domain (it must be a zone in your Cloudflare account).
+  // Without it, the app runs on https://todolog.<your-subdomain>.workers.dev.
+  // "routes": [{ "pattern": "todo.example.com", "custom_domain": true }],
   "assets": {
     "not_found_handling": "single-page-application",
     "run_worker_first": ["/api/*"]
@@ -34,18 +34,19 @@
   ],
   "ai": { "binding": "AI" },
   "vectorize": [{ "binding": "VECTORS", "index_name": "todolog-search" }],
-  "send_email": [{ "name": "EMAIL", "remote": true }],
   "triggers": {
     // Sweep: heal untranscribed segments, distill pending corrections.
     "crons": ["*/5 * * * *"]
   },
   "vars": {
     "TIMEZONE": "America/Los_Angeles",
-    "VAPID_PUBLIC_KEY": "BMtV_2dTx1F-T2OwRZjJGx4nUGIZp6miOxzxyqrqG2VZETx2_nwVQOp00uHiA1SahbJUBmqDXPAEi6lDkiq54CQ"
+    // Web push. Empty = push off. See docs/SELF_HOSTING.md.
+    "VAPID_PUBLIC_KEY": "",
+    "VAPID_SUBJECT": ""
   }
   // Secrets (wrangler secret put / .dev.vars):
   //   ANTHROPIC_API_KEY, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, SESSION_SECRET,
-  //   ALLOWLIST_EMAILS (comma-separated admin emails),
+  //   ALLOWLIST_EMAILS (comma-separated; only these emails can sign up),
   //   VAPID_PRIVATE_KEY (P-256 JWK JSON for web push),
   //   KEY_VAULT_SECRET (optional — wraps stored BYOK keys; SESSION_SECRET otherwise)
 }

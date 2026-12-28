@@ -63,7 +63,7 @@ async function vapidJwt(env: Env, audience: string): Promise<string> {
   const claims = enc({
     aud: audience,
     exp: Math.floor(Date.now() / 1000) + 12 * 3600,
-    sub: "mailto:beta@todolo.gg",
+    sub: env.VAPID_SUBJECT || "mailto:support@todolo.gg",
   });
   const sig = await crypto.subtle.sign(
     { name: "ECDSA", hash: "SHA-256" },

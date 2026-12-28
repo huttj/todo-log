@@ -28,6 +28,26 @@ import { syncEmbeddings } from "./embeddings";
 
 const DAY = 86400;
 
+/** Scheduled model calls stop after this long without activity. */
+const INACTIVE_AFTER = 14 * DAY;
+
+/** True when the user sent a message or changed something recently. A new
+ * account counts as active. Overviews and check-ins do not write events, so
+ * they cannot keep an account active. */
+async function recentlyActive(env: Env, user: UserRow, t: number): Promise<boolean> {
+  const since = t - INACTIVE_AFTER;
+  if (user.created_at > since) return true;
+  const row = await env.DB.prepare(
+    `SELECT EXISTS (SELECT 1 FROM events WHERE user_id = ?1 AND created_at > ?2)
+         OR EXISTS (SELECT 1 FROM sessions s JOIN messages m ON m.session_id = s.id
+                    WHERE s.user_id = ?1 AND m.role = 'user' AND m.text IS NOT NULL
+                      AND m.created_at > ?2) AS active`,
+  )
+    .bind(user.id, since)
+    .first<{ active: number }>();
+  return !!row?.active;
+}
+
 export async function runSweep(env: Env): Promise<void> {
   await purgeDueDeletions(env, now());
   await syncEmbeddings(env).catch((err) => console.error("sweep: embedding sync failed:", err));
@@ -55,6 +75,7 @@ async function refreshStaleBriefings(env: Env): Promise<void> {
       if (hour < schedule.start_hour || hour >= schedule.end_hour) continue;
       const current = await getBriefing(env, user.id);
       if (current && t - current.generated_at < schedule.interval_hours * 3600) continue;
+      if (!(await recentlyActive(env, user, t))) continue;
       await generateBriefing(env, user);
     } catch (err) {
       console.error(`sweep: briefing refresh for user ${user.id} failed:`, err);
@@ -183,6 +204,7 @@ async function runCheckins(env: Env): Promise<void> {
         .bind(user.id, t - 3600)
         .first();
       if (recent) continue;
+      if (!(await recentlyActive(env, user, t))) continue;
       // Mark the attempt regardless of outcome so a SKIP still waits a full interval.
       await env.DB.prepare(`UPDATE users SET last_checkin_at = ? WHERE id = ?`)
         .bind(t, user.id)
